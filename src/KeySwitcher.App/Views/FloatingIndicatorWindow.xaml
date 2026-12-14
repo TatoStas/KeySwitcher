@@ -1,0 +1,38 @@
+<Window x:Class="KeySwitcher.App.Views.FloatingIndicatorWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        Topmost="True"
+        ShowInTaskbar="False"
+        ShowActivated="False"
+        IsHitTestVisible="False"
+        ResizeMode="NoResize"
+        SizeToContent="WidthAndHeight">
+    <Border x:Name="PillBorder"
+            Background="#E61E293B"
+            BorderBrush="#66FFFFFF"
+            BorderThickness="1"
+            CornerRadius="8"
+            Padding="12,7">
+        <StackPanel Orientation="Horizontal">
+            <Border x:Name="LangBadge"
+                    Background="#2563EB"
+                    CornerRadius="4"
+                    Padding="6,2"
+                    Margin="0,0,8,0">
+                <TextBlock x:Name="LangCodeText"
+                           Text="UK"
+                           Foreground="White"
+                           FontWeight="Bold"
+                           FontSize="12"/>
+            </Border>
+            <TextBlock x:Name="SwitchSummaryText"
+                       Text="ghbdsn → привіт"
+                       Foreground="#F8FAFC"
+                       FontSize="12"
+                       VerticalAlignment="Center"/>
+        </StackPanel>
+    </Border>
+</Window>

@@ -1,0 +1,11 @@
+# Build outputs
+bin/
+obj/
+dist/
+*.user
+*.suo
+.vs/
+TestResults/
+
+# Published standalone executable (uploaded to GitHub Releases, not Git)
+/KeySwitcher.exe

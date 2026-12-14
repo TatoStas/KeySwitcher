@@ -1,0 +1,274 @@
+using System.ComponentModel;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using KeySwitcher.App.Services;
+using KeySwitcher.Core.Engine;
+using KeySwitcher.Core.Models;
+
+namespace KeySwitcher.App.Views;
+
+public partial class SettingsWindow : Window
+{
+    private readonly Func<AppSettings> _getSettings;
+    private readonly Action<AppSettings> _applySettings;
+    private readonly Func<IReadOnlyList<LanguageCode>> _getInstalledLanguages;
+    private bool _allowRealClose;
+    private bool _isLoading;
+
+    public SettingsWindow(
+        Func<AppSettings> getSettings,
+        Action<AppSettings> applySettings,
+        Func<IReadOnlyList<LanguageCode>> getInstalledLanguages)
+    {
+        InitializeComponent();
+        _getSettings = getSettings;
+        _applySettings = applySettings;
+        _getInstalledLanguages = getInstalledLanguages;
+        LoadFromSettings();
+    }
+
+    public void AllowClose() => _allowRealClose = true;
+
+    public void LoadFromSettings()
+    {
+        _isLoading = true;
+        try
+        {
+            var s = _getSettings();
+
+            foreach (ComboBoxItem item in UiLangCombo.Items)
+            {
+                if (item.Tag is string tag && string.Equals(tag, s.UiLanguage, StringComparison.OrdinalIgnoreCase))
+                {
+                    UiLangCombo.SelectedItem = item;
+                    break;
+                }
+            }
+            if (UiLangCombo.SelectedItem is null && UiLangCombo.Items.Count > 0)
+                UiLangCombo.SelectedIndex = 0;
+
+            LangEnCheck.IsChecked = s.EnabledLanguages.Contains(LanguageCode.En);
+            LangRuCheck.IsChecked = s.EnabledLanguages.Contains(LanguageCode.Ru);
+            LangUkCheck.IsChecked = s.EnabledLanguages.Contains(LanguageCode.Uk);
+            LangPlCheck.IsChecked = s.EnabledLanguages.Contains(LanguageCode.Pl);
+
+            AutoSwitchCheck.IsChecked = s.AutoSwitchEnabled;
+            AutoRuUkCheck.IsChecked = s.AutoSwitchRuUk;
+            AltGrPlCheck.IsChecked = s.SwitchEnToPlOnAltGr;
+            EnToPlDictCheck.IsChecked = s.SwitchEnToPlByDictionary;
+            PlToEnDictCheck.IsChecked = s.SwitchPlToEnByDictionary;
+            AutoTranslitCheck.IsChecked = s.AutoTransliterateEnabled;
+            AutoTypoCheck.IsChecked = s.AutoCorrectTyposEnabled;
+            UndoBackspaceCheck.IsChecked = s.UndoOnImmediateBackspace;
+
+            DoubleShiftCheck.IsChecked = s.DoubleShiftConvertsWord;
+            PlaySoundCheck.IsChecked = s.PlaySoundOnSwitch;
+            FloatingIndicatorCheck.IsChecked = s.ShowFloatingIndicator;
+            StartupCheck.IsChecked = s.RunAtStartup;
+
+            foreach (ComboBoxItem item in ManualKeyCombo.Items)
+            {
+                if (item.Tag is string tagStr && uint.TryParse(tagStr, out uint vk) && vk == s.ManualConvertVirtualKey)
+                {
+                    ManualKeyCombo.SelectedItem = item;
+                    break;
+                }
+            }
+            if (ManualKeyCombo.SelectedItem is null && ManualKeyCombo.Items.Count > 0)
+                ManualKeyCombo.SelectedIndex = 0;
+
+            ExcludedProcessList.ItemsSource = null;
+            ExcludedProcessList.ItemsSource = s.ExcludedProcesses.OrderBy(x => x).ToList();
+
+            IgnoredWordsList.ItemsSource = null;
+            IgnoredWordsList.ItemsSource = s.IgnoredWords.OrderBy(x => x).ToList();
+
+            ApplyLocalization(s.UiLanguage);
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private void ApplyLocalization(string? uiLanguageSetting)
+    {
+        var str = UiLocalizer.Get(uiLanguageSetting);
+        Title = str.SettingsWindowTitle;
+        CurrentLayoutLabelText.Text = str.CurrentLayoutLabel;
+        AuthorLineText.Text = str.AuthorLine;
+        DonateButton.Content = str.BtnDonate;
+
+        var installed = _getInstalledLanguages();
+        InstalledLayoutsText.Text = installed.Count > 0
+            ? $"{str.InstalledLayoutsPrefix}{string.Join(", ", installed.Select(l => l.ShortCode()))}"
+            : str.InstalledLayoutsNone;
+
+        TabGeneralItem.Header = str.TabGeneral;
+        TabExclusionsItem.Header = str.TabExclusions;
+        TabTestLogItem.Header = str.TabTestAndLog;
+
+        GroupUiLangBox.Header = str.GroupUiLanguage;
+        UiLangLabelText.Text = str.UiLanguageLabel;
+        UiLangAutoItem.Content = str.UiLangAuto;
+        GroupActiveLangsBox.Header = str.GroupActiveLanguages;
+        GroupSwitchRulesBox.Header = str.GroupSwitchRules;
+        GroupHotkeysUiBox.Header = str.GroupHotkeysAndUi;
+
+        AutoSwitchCheck.Content = str.CheckAutoSwitch;
+        AutoRuUkCheck.Content = str.CheckAutoRuUk;
+        AltGrPlCheck.Content = str.CheckAltGrPl;
+        EnToPlDictCheck.Content = str.CheckEnToPlDict;
+        PlToEnDictCheck.Content = str.CheckPlToEnDict;
+        AutoTranslitCheck.Content = str.CheckAutoTranslit;
+        AutoTypoCheck.Content = str.CheckAutoTypo;
+        UndoBackspaceCheck.Content = str.CheckUndoBackspace;
+
+        ManualHotkeyLabelText.Text = str.ManualHotkeyLabel;
+        DoubleShiftCheck.Content = str.CheckDoubleShift;
+        PlaySoundCheck.Content = str.CheckPlaySound;
+        FloatingIndicatorCheck.Content = str.CheckFloatingIndicator;
+        StartupCheck.Content = str.CheckStartup;
+
+        GroupExcludedProcBox.Header = str.GroupExcludedProcesses;
+        GroupIgnoredWordsBox.Header = str.GroupIgnoredWords;
+        AddProcessButton.Content = str.BtnAdd;
+        RemoveProcessButton.Content = str.BtnRemove;
+        ClearIgnoredButton.Content = str.BtnClearList;
+
+        TestHintText.Text = str.TestHint;
+        GroupRecentSwitchesBox.Header = str.GroupRecentSwitches;
+        StatusHintText.Text = str.HintCloseToTray;
+        SaveButton.Content = str.BtnSave;
+        HideButton.Content = str.BtnHideToTray;
+    }
+
+    public void UpdateActiveLanguage(LanguageCode lang)
+    {
+        CurrentLangText.Text = lang.ShortCode();
+        CurrentLangPill.Background = lang switch
+        {
+            LanguageCode.En => new SolidColorBrush(System.Windows.Media.Color.FromRgb(37, 99, 235)),
+            LanguageCode.Ru => new SolidColorBrush(System.Windows.Media.Color.FromRgb(185, 28, 28)),
+            LanguageCode.Uk => new SolidColorBrush(System.Windows.Media.Color.FromRgb(2, 132, 199)),
+            LanguageCode.Pl => new SolidColorBrush(System.Windows.Media.Color.FromRgb(220, 38, 38)),
+            _ => new SolidColorBrush(System.Windows.Media.Color.FromRgb(71, 85, 105))
+        };
+    }
+
+    public void AppendLog(SwitchEventInfo info)
+    {
+        string mode = info.Kind switch
+        {
+            SwitchKind.AutoLayout => "AUTO",
+            SwitchKind.ManualLayout => "MANUAL",
+            SwitchKind.Transliterate => "TRANSLIT",
+            SwitchKind.TypoFix => "TYPO",
+            SwitchKind.Undo => "UNDO",
+            _ => "SWITCH"
+        };
+        string entry = $"[{info.TimestampUtc.ToLocalTime():HH:mm:ss}] [{mode}] {info.OriginalLanguage.ShortCode()}→{info.NewLanguage.ShortCode()} | \"{info.OriginalText}\" → \"{info.NewText}\" ({info.Reason})";
+        LogList.Items.Insert(0, entry);
+        while (LogList.Items.Count > 100)
+            LogList.Items.RemoveAt(LogList.Items.Count - 1);
+    }
+
+    private void UiLangCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_isLoading) return;
+        if (UiLangCombo.SelectedItem is ComboBoxItem sel && sel.Tag is string langCode)
+            ApplyLocalization(langCode);
+    }
+
+    private void Save_Click(object sender, RoutedEventArgs e)
+    {
+        var current = _getSettings();
+        var enabled = new HashSet<LanguageCode>();
+        if (LangEnCheck.IsChecked == true) enabled.Add(LanguageCode.En);
+        if (LangRuCheck.IsChecked == true) enabled.Add(LanguageCode.Ru);
+        if (LangUkCheck.IsChecked == true) enabled.Add(LanguageCode.Uk);
+        if (LangPlCheck.IsChecked == true) enabled.Add(LanguageCode.Pl);
+
+        uint manualVk = 0x13;
+        if (ManualKeyCombo.SelectedItem is ComboBoxItem sel && sel.Tag is string tagStr && uint.TryParse(tagStr, out uint parsed))
+            manualVk = parsed;
+
+        string uiLang = "auto";
+        if (UiLangCombo.SelectedItem is ComboBoxItem uiSel && uiSel.Tag is string uiTag)
+            uiLang = uiTag;
+
+        var updated = new AppSettings
+        {
+            EnabledLanguages = enabled,
+            AutoSwitchEnabled = AutoSwitchCheck.IsChecked == true,
+            AutoSwitchRuUk = AutoRuUkCheck.IsChecked == true,
+            SwitchEnToPlOnAltGr = AltGrPlCheck.IsChecked == true,
+            SwitchEnToPlByDictionary = EnToPlDictCheck.IsChecked == true,
+            SwitchPlToEnByDictionary = PlToEnDictCheck.IsChecked == true,
+            AutoTransliterateEnabled = AutoTranslitCheck.IsChecked == true,
+            AutoCorrectTyposEnabled = AutoTypoCheck.IsChecked == true,
+            UndoOnImmediateBackspace = UndoBackspaceCheck.IsChecked == true,
+            ManualConvertVirtualKey = manualVk,
+            DoubleShiftConvertsWord = DoubleShiftCheck.IsChecked == true,
+            PlaySoundOnSwitch = PlaySoundCheck.IsChecked == true,
+            ShowFloatingIndicator = FloatingIndicatorCheck.IsChecked == true,
+            RunAtStartup = StartupCheck.IsChecked == true,
+            UiLanguage = uiLang,
+            MinWordLengthForAutoSwitch = current.MinWordLengthForAutoSwitch,
+            ExcludedProcesses = (ExcludedProcessList.ItemsSource as IEnumerable<string>)?.ToList() ?? current.ExcludedProcesses,
+            IgnoredWords = new HashSet<string>(
+                (IgnoredWordsList.ItemsSource as IEnumerable<string>) ?? current.IgnoredWords,
+                StringComparer.OrdinalIgnoreCase)
+        };
+
+        _applySettings(updated);
+        ApplyLocalization(uiLang);
+        StatusHintText.Text = UiLocalizer.Get(uiLang).HintSaved;
+    }
+
+    private void Hide_Click(object sender, RoutedEventArgs e) => Hide();
+
+    private void Donate_Click(object sender, RoutedEventArgs e) => UiLocalizer.OpenDonatePage();
+
+    private void AddProcess_Click(object sender, RoutedEventArgs e)
+    {
+        string name = NewProcessBox.Text.Trim().ToLowerInvariant();
+        if (name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+            name = name[..^4];
+        if (string.IsNullOrWhiteSpace(name)) return;
+
+        var items = ((ExcludedProcessList.ItemsSource as IEnumerable<string>) ?? []).ToList();
+        if (!items.Contains(name, StringComparer.OrdinalIgnoreCase))
+            items.Add(name);
+
+        ExcludedProcessList.ItemsSource = items.OrderBy(x => x).ToList();
+        NewProcessBox.Clear();
+    }
+
+    private void RemoveProcess_Click(object sender, RoutedEventArgs e)
+    {
+        if (ExcludedProcessList.SelectedItem is not string selected) return;
+        var items = ((ExcludedProcessList.ItemsSource as IEnumerable<string>) ?? [])
+            .Where(x => !string.Equals(x, selected, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(x => x)
+            .ToList();
+        ExcludedProcessList.ItemsSource = items;
+    }
+
+    private void ClearIgnoredWords_Click(object sender, RoutedEventArgs e)
+    {
+        IgnoredWordsList.ItemsSource = Array.Empty<string>();
+    }
+
+    protected override void OnClosing(CancelEventArgs e)
+    {
+        if (!_allowRealClose)
+        {
+            e.Cancel = true;
+            Hide();
+            return;
+        }
+        base.OnClosing(e);
+    }
+}
