@@ -7,5 +7,6 @@ dist/
 .vs/
 TestResults/
 
-# Published standalone executable (uploaded to GitHub Releases, not Git)
+# Published standalone executable and local poster copy (uploaded separately)
 /KeySwitcher.exe
+/poster.png
