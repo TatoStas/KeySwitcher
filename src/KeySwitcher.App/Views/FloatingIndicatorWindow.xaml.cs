@@ -25,11 +25,11 @@ public partial class FloatingIndicatorWindow : Window
         LangCodeText.Text = targetLang.ShortCode();
         LangBadge.Background = targetLang switch
         {
-            LanguageCode.En => new SolidColorBrush(System.Windows.Media.Color.FromRgb(37, 99, 235)),
-            LanguageCode.Ru => new SolidColorBrush(System.Windows.Media.Color.FromRgb(185, 28, 28)),
-            LanguageCode.Uk => new SolidColorBrush(System.Windows.Media.Color.FromRgb(2, 132, 199)),
-            LanguageCode.Pl => new SolidColorBrush(System.Windows.Media.Color.FromRgb(220, 38, 38)),
-            _ => new SolidColorBrush(System.Windows.Media.Color.FromRgb(71, 85, 105))
+            LanguageCode.En => new SolidColorBrush(System.Windows.Media.Color.FromArgb(220, 37, 99, 235)),
+            LanguageCode.Ru => new SolidColorBrush(System.Windows.Media.Color.FromArgb(220, 185, 28, 28)),
+            LanguageCode.Uk => new SolidColorBrush(System.Windows.Media.Color.FromArgb(220, 2, 132, 199)),
+            LanguageCode.Pl => new SolidColorBrush(System.Windows.Media.Color.FromArgb(220, 220, 38, 38)),
+            _ => new SolidColorBrush(System.Windows.Media.Color.FromArgb(200, 71, 85, 105))
         };
 
         SwitchSummaryText.Text = string.IsNullOrEmpty(oldText)
@@ -39,8 +39,8 @@ public partial class FloatingIndicatorWindow : Window
         var workArea = SystemParameters.WorkArea;
         Show();
         UpdateLayout();
-        Left = workArea.Right - ActualWidth - 20;
-        Top = workArea.Bottom - ActualHeight - 20;
+        Left = workArea.Right - ActualWidth - 10;
+        Top = workArea.Bottom - ActualHeight - 10;
 
         _hideTimer.Stop();
         _hideTimer.Start();

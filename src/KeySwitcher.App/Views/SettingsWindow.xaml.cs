@@ -1,7 +1,9 @@
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
+using KeySwitcher.App.Native;
 using KeySwitcher.App.Services;
 using KeySwitcher.Core.Engine;
 using KeySwitcher.Core.Models;
@@ -22,6 +24,8 @@ public partial class SettingsWindow : Window
         Func<IReadOnlyList<LanguageCode>> getInstalledLanguages)
     {
         InitializeComponent();
+        GlassWindowHelper.EnableLiquidGlass(this);
+        StateChanged += SettingsWindow_StateChanged;
         _getSettings = getSettings;
         _applySettings = applySettings;
         _getInstalledLanguages = getInstalledLanguages;
@@ -149,11 +153,11 @@ public partial class SettingsWindow : Window
         CurrentLangText.Text = lang.ShortCode();
         CurrentLangPill.Background = lang switch
         {
-            LanguageCode.En => new SolidColorBrush(System.Windows.Media.Color.FromRgb(37, 99, 235)),
-            LanguageCode.Ru => new SolidColorBrush(System.Windows.Media.Color.FromRgb(185, 28, 28)),
-            LanguageCode.Uk => new SolidColorBrush(System.Windows.Media.Color.FromRgb(2, 132, 199)),
-            LanguageCode.Pl => new SolidColorBrush(System.Windows.Media.Color.FromRgb(220, 38, 38)),
-            _ => new SolidColorBrush(System.Windows.Media.Color.FromRgb(71, 85, 105))
+            LanguageCode.En => new SolidColorBrush(System.Windows.Media.Color.FromArgb(220, 37, 99, 235)),
+            LanguageCode.Ru => new SolidColorBrush(System.Windows.Media.Color.FromArgb(220, 185, 28, 28)),
+            LanguageCode.Uk => new SolidColorBrush(System.Windows.Media.Color.FromArgb(220, 2, 132, 199)),
+            LanguageCode.Pl => new SolidColorBrush(System.Windows.Media.Color.FromArgb(220, 220, 38, 38)),
+            _ => new SolidColorBrush(System.Windows.Media.Color.FromArgb(200, 71, 85, 105))
         };
     }
 
@@ -228,6 +232,36 @@ public partial class SettingsWindow : Window
     }
 
     private void Hide_Click(object sender, RoutedEventArgs e) => Hide();
+
+    private void MinimizeWindow_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
+
+    private void MaximizeRestore_Click(object sender, RoutedEventArgs e)
+        => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+
+    private void CloseToTray_Click(object sender, RoutedEventArgs e) => Close();
+
+    private void SettingsWindow_StateChanged(object? sender, EventArgs e)
+    {
+        if (WindowState == WindowState.Maximized)
+        {
+            RootShellBorder.Padding = new Thickness(7);
+            MaximizeGlyph.Data = Geometry.Parse("M 0,2.5 L 6.5,2.5 L 6.5,9 L 0,9 Z M 2.5,2.5 L 2.5,0 L 9,0 L 9,6.5 L 6.5,6.5");
+        }
+        else
+        {
+            RootShellBorder.Padding = new Thickness(0);
+            MaximizeGlyph.Data = Geometry.Parse("M 0,0 L 9,0 L 9,9 L 0,9 Z");
+        }
+    }
+
+    private void NewProcessBox_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+        {
+            AddProcess_Click(sender, e);
+            e.Handled = true;
+        }
+    }
 
     private void Donate_Click(object sender, RoutedEventArgs e) => UiLocalizer.OpenDonatePage();
 
