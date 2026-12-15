@@ -244,12 +244,10 @@ public partial class SettingsWindow : Window
     {
         if (WindowState == WindowState.Maximized)
         {
-            RootShellBorder.Padding = new Thickness(7);
             MaximizeGlyph.Data = Geometry.Parse("M 0,2.5 L 6.5,2.5 L 6.5,9 L 0,9 Z M 2.5,2.5 L 2.5,0 L 9,0 L 9,6.5 L 6.5,6.5");
         }
         else
         {
-            RootShellBorder.Padding = new Thickness(0);
             MaximizeGlyph.Data = Geometry.Parse("M 0,0 L 9,0 L 9,9 L 0,9 Z");
         }
     }

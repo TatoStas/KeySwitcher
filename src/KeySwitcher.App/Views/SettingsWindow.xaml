@@ -8,6 +8,8 @@
         MinWidth="720"
         MinHeight="600"
         WindowStartupLocation="CenterScreen"
+        WindowStyle="None"
+        ResizeMode="CanResize"
         Background="Transparent"
         Foreground="#F8FAFC"
         UseLayoutRounding="True"
