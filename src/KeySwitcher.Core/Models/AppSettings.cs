@@ -8,6 +8,7 @@ public sealed class AppSettings
     public bool SwitchEnToPlByDictionary { get; set; } = true;
     public bool SwitchPlToEnByDictionary { get; set; } = false;
     public bool UndoOnImmediateBackspace { get; set; } = true;
+    public bool SkipAutoSwitchOnCapsLock { get; set; } = true;
     public bool AutoCorrectTyposEnabled { get; set; } = true;
     public bool AutoTransliterateEnabled { get; set; } = true;
     public bool PlaySoundOnSwitch { get; set; } = true;

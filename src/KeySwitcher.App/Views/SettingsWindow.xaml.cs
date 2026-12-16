@@ -213,6 +213,7 @@ public partial class SettingsWindow : Window
             AutoTransliterateEnabled = AutoTranslitCheck.IsChecked == true,
             AutoCorrectTyposEnabled = AutoTypoCheck.IsChecked == true,
             UndoOnImmediateBackspace = UndoBackspaceCheck.IsChecked == true,
+            SkipAutoSwitchOnCapsLock = current.SkipAutoSwitchOnCapsLock,
             ManualConvertVirtualKey = manualVk,
             DoubleShiftConvertsWord = DoubleShiftCheck.IsChecked == true,
             PlaySoundOnSwitch = PlaySoundCheck.IsChecked == true,

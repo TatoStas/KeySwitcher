@@ -347,6 +347,214 @@ public sealed class DetectorAndEngineTests
         Assert.Equal(LanguageCode.Ru, backend.CurrentLanguage);
     }
 
+    [Fact]
+    public void Engine_Does_Not_AutoSwitch_When_CapsLock_Is_On()
+    {
+        // 1. CapsLock on during word + space -> no auto layout switch
+        var backend1 = new FakeKeyboardBackend(LanguageCode.En);
+        var engine1 = new SwitcherEngine(backend1, _detector, new AppSettings(), _transliterator, _typoCorrector);
+
+        foreach (char c in "ghbdtn")
+        {
+            Assert.False(engine1.ProcessKeyDown(char.ToUpperInvariant(c), 0, shift: false, capsLock: true, ctrl: false, alt: false, win: false, altGr: false));
+            backend1.AppendDirect(char.ToUpperInvariant(c).ToString());
+        }
+        Assert.False(engine1.ProcessKeyDown(0x20, 0, shift: false, capsLock: true, ctrl: false, alt: false, win: false, altGr: false));
+        backend1.AppendDirect(" ");
+        Assert.Equal("GHBDTN ", backend1.TypedText);
+        Assert.Equal(LanguageCode.En, backend1.CurrentLanguage);
+
+        // Manual Pause still works even with CapsLock on
+        Assert.True(engine1.ProcessKeyDown(0x13, 0, shift: false, capsLock: true, ctrl: false, alt: false, win: false, altGr: false));
+        Assert.Equal(LanguageCode.Ru, backend1.CurrentLanguage);
+        Assert.Equal("ПРИВЕТ ", backend1.TypedText);
+
+        // 2. CapsLock turned off right before Space still skips auto-switch for Caps-typed word
+        var backend2 = new FakeKeyboardBackend(LanguageCode.En);
+        var engine2 = new SwitcherEngine(backend2, _detector, new AppSettings(), _transliterator, _typoCorrector);
+        foreach (char c in "privet")
+        {
+            Assert.False(engine2.ProcessKeyDown(char.ToUpperInvariant(c), 0, shift: false, capsLock: true, ctrl: false, alt: false, win: false, altGr: false));
+            backend2.AppendDirect(char.ToUpperInvariant(c).ToString());
+        }
+        Assert.False(engine2.ProcessKeyDown(0x20, 0, shift: false, capsLock: false, ctrl: false, alt: false, win: false, altGr: false));
+        backend2.AppendDirect(" ");
+        Assert.Equal("PRIVET ", backend2.TypedText);
+        Assert.Equal(LanguageCode.En, backend2.CurrentLanguage);
+
+        // 3. CapsLock blocks AltGr -> Polish instant switch and typo autocorrection
+        Assert.False(engine2.ProcessKeyDown('L', 0x26, shift: false, capsLock: true, ctrl: false, alt: false, win: false, altGr: true));
+        Assert.Equal(LanguageCode.En, backend2.CurrentLanguage);
+
+        foreach (char c in "helllo")
+        {
+            Assert.False(engine2.ProcessKeyDown(char.ToUpperInvariant(c), 0, shift: false, capsLock: true, ctrl: false, alt: false, win: false, altGr: false));
+            backend2.AppendDirect(char.ToUpperInvariant(c).ToString());
+        }
+        Assert.False(engine2.ProcessKeyDown(0x20, 0, shift: false, capsLock: true, ctrl: false, alt: false, win: false, altGr: false));
+        backend2.AppendDirect(" ");
+        Assert.Equal("PRIVET HELLLO ", backend2.TypedText);
+    }
+
+    [Fact]
+    public void Detects_Common_3Letter_Cyrillic_Words_Including_Weak_En_Collisions()
+    {
+        var settings = new AppSettings();
+
+        // Previously blocked by weak EN tokens (dct, ghb, ult, ntv, nen, tot, dsl, dcs, hsr, ect)
+        var ruCases = new (string En, string Ru)[]
+        {
+            ("dct", "все"),
+            ("ghb", "при"),
+            ("ult", "где"),
+            ("ntv", "тем"),
+            ("nen", "тут"),
+            ("tot", "еще"),
+            ("ghj", "про"),
+            ("rfh", "кар"),
+            ("rti", "кеш"),
+            ("kjk", "лол"),
+            (",fu", "баг"),
+            ("cgc", "спс"),
+            ("ve;", "муж")
+        };
+
+        // Ensure RU works even if UK is disabled (specifically tests added RU words like "про", "кеш", "лол", "баг", "спс")
+        var ruOnlySettings = new AppSettings
+        {
+            EnabledLanguages = [LanguageCode.En, LanguageCode.Ru, LanguageCode.Pl]
+        };
+
+        foreach (var (en, ru) in ruCases)
+        {
+            var res = _detector.Detect(LanguageCode.En, new Dictionary<LanguageCode, string>
+            {
+                [LanguageCode.En] = en,
+                [LanguageCode.Pl] = en,
+                [LanguageCode.Ru] = ru
+            }, ruOnlySettings);
+            Assert.True(res.ShouldSwitch, $"Expected '{en}' -> '{ru}' to switch");
+            Assert.Equal(LanguageCode.Ru, res.TargetLanguage);
+        }
+
+        var ukCases = new (string En, string Uk)[]
+        {
+            ("dsl", "від"),
+            ("dcs", "всі"),
+            ("hsr", "рік"),
+            ("ect", "усе"),
+            ("lds", "дві"),
+            ("lys", "дні"),
+            ("uhf", "гра"),
+            ("csv", "сім"),
+            ("vs;", "між")
+        };
+
+        foreach (var (en, uk) in ukCases)
+        {
+            var res = _detector.Detect(LanguageCode.En, new Dictionary<LanguageCode, string>
+            {
+                [LanguageCode.En] = en,
+                [LanguageCode.Pl] = en,
+                [LanguageCode.Ru] = uk,
+                [LanguageCode.Uk] = uk
+            }, settings, preferredCyrillic: LanguageCode.Uk);
+            Assert.True(res.ShouldSwitch, $"Expected '{en}' -> '{uk}' to switch");
+            Assert.Equal(LanguageCode.Uk, res.TargetLanguage);
+        }
+
+        // Intra-Cyrillic weak-noise overrides: "это" on UK ("єто"), "был" on UK ("біл"), "ній" on RU ("ный")
+        var toRu = _detector.Detect(LanguageCode.Uk, new Dictionary<LanguageCode, string>
+        {
+            [LanguageCode.Uk] = "єто",
+            [LanguageCode.Ru] = "это"
+        }, settings);
+        Assert.True(toRu.ShouldSwitch);
+        Assert.Equal(LanguageCode.Ru, toRu.TargetLanguage);
+
+        var bylToRu = _detector.Detect(LanguageCode.Uk, new Dictionary<LanguageCode, string>
+        {
+            [LanguageCode.Uk] = "біл",
+            [LanguageCode.Ru] = "был"
+        }, settings);
+        Assert.True(bylToRu.ShouldSwitch);
+        Assert.Equal(LanguageCode.Ru, bylToRu.TargetLanguage);
+
+        var nijToUk = _detector.Detect(LanguageCode.Ru, new Dictionary<LanguageCode, string>
+        {
+            [LanguageCode.Ru] = "ный",
+            [LanguageCode.Uk] = "ній"
+        }, settings);
+        Assert.True(nijToUk.ShouldSwitch);
+        Assert.Equal(LanguageCode.Uk, nijToUk.TargetLanguage);
+
+        // Real EN/PL/UK/RU words must NOT falsely switch
+        Assert.False(_detector.Detect(LanguageCode.En, new Dictionary<LanguageCode, string>
+        {
+            [LanguageCode.En] = "her", [LanguageCode.Ru] = "рук", [LanguageCode.Uk] = "рук"
+        }, settings).ShouldSwitch);
+        Assert.False(_detector.Detect(LanguageCode.En, new Dictionary<LanguageCode, string>
+        {
+            [LanguageCode.En] = "eat", [LanguageCode.Ru] = "уфе"
+        }, settings).ShouldSwitch);
+        Assert.False(_detector.Detect(LanguageCode.En, new Dictionary<LanguageCode, string>
+        {
+            [LanguageCode.En] = "sss", [LanguageCode.Uk] = "ііі"
+        }, settings).ShouldSwitch);
+        Assert.False(_detector.Detect(LanguageCode.Pl, new Dictionary<LanguageCode, string>
+        {
+            [LanguageCode.Pl] = "cel", [LanguageCode.Ru] = "суд"
+        }, settings).ShouldSwitch);
+        Assert.False(_detector.Detect(LanguageCode.Uk, new Dictionary<LanguageCode, string>
+        {
+            [LanguageCode.Uk] = "дім", [LanguageCode.Ru] = "дым"
+        }, settings).ShouldSwitch);
+    }
+
+    [Fact]
+    public void Engine_Switches_3Letter_Cyrillic_Words_With_Punctuation_Keys()
+    {
+        var cases = new (LanguageCode Target, uint[] Keys, string Expected)[]
+        {
+            (LanguageCode.Ru, [(uint)'L', (uint)'E', 0xBC], "дуб "),       // le, -> дуб
+            (LanguageCode.Ru, [(uint)'V', (uint)'E', 0xBA], "муж "),       // ve; -> муж
+            (LanguageCode.Ru, [(uint)'Y', (uint)'B', 0xDB], "них "),       // yb[ -> них
+            (LanguageCode.Ru, [(uint)'D', (uint)'C', 0xC0], "всё "),       // dc` -> всё
+            (LanguageCode.Ru, [(uint)'D', (uint)'C', 0xBE], "всю "),       // dc. -> всю
+            (LanguageCode.Uk, [(uint)'O', (uint)'J', 0xBC], "щоб "),       // oj, -> щоб
+            (LanguageCode.Uk, [(uint)'V', (uint)'F', 0xDE], "має "),       // vf' -> має
+            (LanguageCode.Uk, [(uint)'V', (uint)'J', 0xDD], "мої ")        // vj] -> мої
+        };
+
+        foreach (var (target, keys, expected) in cases)
+        {
+            var backend = new FakeKeyboardBackend(LanguageCode.En);
+            var settings = new AppSettings();
+            if (target == LanguageCode.Ru)
+                settings.EnabledLanguages.Remove(LanguageCode.Uk);
+
+            var engine = new SwitcherEngine(backend, _detector, settings);
+
+            foreach (uint vk in keys)
+            {
+                Assert.False(engine.ProcessKeyDown(vk, 0, false, false, false, false, false, false));
+                backend.AppendDirect(backend.SimulateKey(new KeyStroke(vk, 0, false, false, false, ""), LanguageCode.En));
+            }
+
+            bool switched = engine.ProcessKeyDown(0x20, 0, false, false, false, false, false, false);
+            Assert.True(switched, $"Expected switch to '{expected}' (typed='{backend.TypedText}', lang={backend.CurrentLanguage})");
+            Assert.Equal(expected, backend.TypedText);
+            Assert.Equal(target, backend.CurrentLanguage);
+        }
+
+        // Real English punctuated short prose ("he, " / "it. ") must NOT switch
+        var enProse = _detector.Detect(LanguageCode.En, new Dictionary<LanguageCode, string>
+        {
+            [LanguageCode.En] = "he,", [LanguageCode.Ru] = "руб"
+        }, new AppSettings());
+        Assert.False(enProse.ShouldSwitch);
+    }
+
     private sealed class FakeKeyboardBackend : IKeyboardBackend
     {
         private static readonly Dictionary<char, char> EnToRu = new()
@@ -356,7 +564,7 @@ public sealed class DetectorAndEngineTests
             ['m'] = 'ь', ['n'] = 'т', ['o'] = 'щ', ['p'] = 'з', ['q'] = 'й', ['r'] = 'к',
             ['s'] = 'ы', ['t'] = 'е', ['u'] = 'г', ['v'] = 'м', ['w'] = 'ц', ['x'] = 'ч',
             ['y'] = 'н', ['z'] = 'я', [';'] = 'ж', ['\''] = 'э', [','] = 'б', ['.'] = 'ю',
-            ['['] = 'х', [']'] = 'ъ'
+            ['['] = 'х', [']'] = 'ъ', ['`'] = 'ё'
         };
 
         private static readonly Dictionary<char, char> EnToUk = new(EnToRu)
@@ -389,17 +597,34 @@ public sealed class DetectorAndEngineTests
 
         public string SimulateKey(KeyStroke stroke, LanguageCode targetLanguage)
         {
-            char baseChar = char.ToLowerInvariant((char)stroke.VirtualKey);
-            if (targetLanguage == LanguageCode.Pl && stroke.AltGr && PlAltGr.TryGetValue(baseChar, out char diac))
-                return diac.ToString();
-
-            return targetLanguage switch
+            char baseChar = stroke.VirtualKey switch
             {
-                LanguageCode.En or LanguageCode.Pl => baseChar.ToString(),
-                LanguageCode.Ru => EnToRu.TryGetValue(baseChar, out char rc) ? rc.ToString() : baseChar.ToString(),
-                LanguageCode.Uk => EnToUk.TryGetValue(baseChar, out char uc) ? uc.ToString() : baseChar.ToString(),
-                _ => baseChar.ToString()
+                0xBA => ';',
+                0xBC => ',',
+                0xBE => '.',
+                0xC0 => '`',
+                0xDB => '[',
+                0xDD => ']',
+                0xDE => '\'',
+                _ => char.ToLowerInvariant((char)stroke.VirtualKey)
             };
+
+            bool upper = stroke.CapsLock ^ stroke.Shift;
+            if (targetLanguage == LanguageCode.Pl && stroke.AltGr && PlAltGr.TryGetValue(baseChar, out char diac))
+                return (upper ? char.ToUpperInvariant(diac) : diac).ToString();
+
+            char mapped = targetLanguage switch
+            {
+                LanguageCode.En or LanguageCode.Pl => baseChar,
+                LanguageCode.Ru => EnToRu.TryGetValue(baseChar, out char rc) ? rc : baseChar,
+                LanguageCode.Uk => EnToUk.TryGetValue(baseChar, out char uc) ? uc : baseChar,
+                _ => baseChar
+            };
+
+            if (upper && char.IsLetter(mapped))
+                mapped = char.ToUpperInvariant(mapped);
+
+            return mapped.ToString();
         }
 
         public bool IsPasswordFieldFocused() => false;

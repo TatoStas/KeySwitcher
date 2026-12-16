@@ -46,8 +46,18 @@ public sealed class LanguageDetector
             ? Evaluate(currentLanguage, currentRaw)
             : CandidateScore.Invalid(currentLanguage);
 
-        // Strong anti-false-positive rule: if the current layout already produced a valid dictionary word, never auto-switch.
-        if (currentEval.IsValidAlphabet && currentEval.InDictionary && !currentEval.IsFolded)
+        // Strong anti-false-positive rule: if the current layout already produced a genuine common word, never auto-switch.
+        // Rare/acronym tokens (< 3.6 Zipf, e.g. "dct", "ghb", "dsl", "єто", "еру") or non-prose short prefixes before punctuation
+        // (e.g. "ve;" -> "муж", "dc." -> "всю", "le," -> "дуб") can still be overridden by a strong target word.
+        bool isGenuinePunctuatedCurrent = !currentEval.HadTrailingPunctuation
+            || IsGenuinePunctuatedToken(currentLanguage, currentRaw, currentEval);
+
+        bool canOverrideWeakCurrent = currentEval.IsValidAlphabet
+            && currentEval.InDictionary
+            && !currentEval.IsFolded
+            && (!isGenuinePunctuatedCurrent || currentEval.WordZipf < 3.6f);
+
+        if (currentEval.IsValidAlphabet && currentEval.InDictionary && !currentEval.IsFolded && !canOverrideWeakCurrent)
         {
             return NoSwitch("Valid in current language");
         }
@@ -72,6 +82,8 @@ public sealed class LanguageDetector
             var eval = Evaluate(lang, rawText);
             if (!eval.IsValidAlphabet) continue;
             if (eval.CoreLength < settings.MinWordLengthForAutoSwitch) continue;
+            if (eval.HadTrailingPunctuation && string.Equals(rawText, currentRaw, StringComparison.Ordinal))
+                continue;
 
             // Intra-Latin EN -> PL requires a real Polish signal (dictionary/folded word or Polish diacritic)
             if (currentLanguage == LanguageCode.En && lang == LanguageCode.Pl && !eval.InDictionary && !eval.HasUniqueMarkers)
@@ -117,6 +129,44 @@ public sealed class LanguageDetector
                 return new DetectionResult(true, best.Language, best.NormalizedOutput,
                     $"Dict match {best.Language.ShortCode()} (+{margin:F1})");
             }
+        }
+
+        // Override weak/acronym current-language token (e.g. "dct" -> "все", "ghb" -> "при", "dsl" -> "від", "єто" -> "это", "еру" -> "the")
+        // or non-prose short token followed by layout-ambiguous punctuation (e.g. "ve;" -> "муж", "dc." -> "всю", "le," -> "дуб")
+        if (canOverrideWeakCurrent
+            && best.InDictionary
+            && !best.IsFolded
+            && !IsRepeatedCharFiller(best.NormalizedOutput))
+        {
+            if (!isGenuinePunctuatedCurrent && !best.HadTrailingPunctuation && best.WordZipf >= 3.5f)
+            {
+                return new DetectionResult(true, best.Language, best.NormalizedOutput,
+                    $"Full-word {best.Language.ShortCode()} ({best.WordZipf:F1}) over punctuated {currentLanguage.ShortCode()}");
+            }
+
+            if (isGenuinePunctuatedCurrent)
+            {
+                float zipfGap = best.WordZipf - currentEval.WordZipf;
+                bool strongCyrillic3LetterOverride = best.Language.IsCyrillic()
+                    && best.CoreLength == 3
+                    && best.WordZipf >= 4.2f
+                    && currentEval.WordZipf < 3.4f
+                    && zipfGap >= 1.7f;
+                bool strongGeneralOverride = best.WordZipf >= 4.5f
+                    && zipfGap >= 1.8f
+                    && (margin >= 5.0f || (best.Language.IsCyrillic() && best.CoreLength == 3));
+
+                if (strongCyrillic3LetterOverride || strongGeneralOverride)
+                {
+                    return new DetectionResult(true, best.Language, best.NormalizedOutput,
+                        $"Strong {best.Language.ShortCode()} ({best.WordZipf:F1}) over weak {currentLanguage.ShortCode()} ({currentEval.WordZipf:F1})");
+                }
+            }
+        }
+
+        if (currentEval.IsValidAlphabet && currentEval.InDictionary && !currentEval.IsFolded)
+        {
+            return NoSwitch("Valid in current language");
         }
 
         // Neither in dictionary: switch only for longer words (4+) with decisive trigram/marker superiority
@@ -171,12 +221,14 @@ public sealed class LanguageDetector
         // Strip trailing punctuation if it's not part of a valid alphabet word
         string lowerRaw = rawText.ToLowerInvariant();
         string core = lowerRaw;
+        bool hadTrailingPunct = false;
         if (!IsValidAlphabet(lang, lowerRaw))
         {
             string trimmed = lowerRaw.TrimEnd(TrailingPunctuation);
             if (trimmed.Length == 0 || !IsValidAlphabet(lang, trimmed))
                 return CandidateScore.Invalid(lang);
             core = trimmed;
+            hadTrailingPunct = trimmed.Length < lowerRaw.Length;
         }
 
         bool inDict = model.TryGetWordZipf(core, out float zipf, out bool isFolded);
@@ -203,7 +255,9 @@ public sealed class LanguageDetector
             CoreLength: core.Length,
             TrigramScore: tri,
             Score: score,
-            NormalizedOutput: rawText);
+            NormalizedOutput: rawText,
+            WordZipf: inDict ? zipf : 0f,
+            HadTrailingPunctuation: hadTrailingPunct);
     }
 
     public static bool IsValidAlphabet(LanguageCode lang, string lower)
@@ -267,6 +321,37 @@ public sealed class LanguageDetector
         return hasLower && upperAfterFirst > 0;
     }
 
+    private static bool IsGenuinePunctuatedToken(LanguageCode lang, string rawText, CandidateScore eval)
+    {
+        if (eval.CoreLength >= 3)
+            return eval.WordZipf >= 3.8f;
+
+        if (rawText.EndsWith(';'))
+            return false;
+
+        if (lang == LanguageCode.En)
+        {
+            string lowerCore = eval.NormalizedOutput.TrimEnd(TrailingPunctuation).ToLowerInvariant();
+            return lowerCore is "i" or "a" or "it" or "he" or "we" or "me" or "be" or "do" or "go"
+                or "no" or "so" or "us" or "am" or "oh" or "hi" or "ok" or "my" or "by" or "up"
+                or "in" or "on" or "at" or "to" or "of" or "is" or "as" or "or" or "if" or "an";
+        }
+
+        return eval.WordZipf >= 5.0f;
+    }
+
+    private static bool IsRepeatedCharFiller(string text)
+    {
+        if (text.Length < 2) return false;
+        char first = char.ToLowerInvariant(text[0]);
+        for (int i = 1; i < text.Length; i++)
+        {
+            if (char.ToLowerInvariant(text[i]) != first)
+                return false;
+        }
+        return true;
+    }
+
     private static DetectionResult NoSwitch(string reason) =>
         new(false, LanguageCode.Unknown, string.Empty, reason);
 
@@ -279,9 +364,11 @@ public sealed class LanguageDetector
         int CoreLength,
         float TrigramScore,
         float Score,
-        string NormalizedOutput)
+        string NormalizedOutput,
+        float WordZipf = 0f,
+        bool HadTrailingPunctuation = false)
     {
         public static CandidateScore Invalid(LanguageCode lang) =>
-            new(lang, false, false, false, false, 0, -100f, -1000f, string.Empty);
+            new(lang, false, false, false, false, 0, -100f, -1000f, string.Empty, 0f, false);
     }
 }

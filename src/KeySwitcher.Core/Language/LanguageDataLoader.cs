@@ -82,6 +82,7 @@ public static class LanguageDataLoader
             }
         }
 
+        CyrillicThreeLetterWords.EnsureWords(lang, words);
         return new LanguageModel(lang, words, foldedWords, trigrams, unkLogProb);
     }
 }

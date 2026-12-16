@@ -187,6 +187,8 @@ public sealed class SwitcherEngine
         }
 
         bool isExcluded = _backend.IsForegroundExcluded(_settings.ExcludedProcesses);
+        bool skipDueToCaps = _settings.SkipAutoSwitchOnCapsLock
+            && (capsLock || _buffer.ActiveStrokes.Any(s => s.CapsLock));
         LanguageCode currentLang = _backend.GetCurrentLanguage();
         UpdateRecentLanguagePreferences(currentLang);
 
@@ -196,7 +198,7 @@ public sealed class SwitcherEngine
             _lastAutoSwitch = null;
             _manualCycle = null;
 
-            if (_settings.AutoSwitchEnabled && !isExcluded && _buffer.HasActive)
+            if (_settings.AutoSwitchEnabled && !isExcluded && !skipDueToCaps && _buffer.HasActive)
             {
                 var outcome = TryProcessActiveWordAtBoundary(currentLang, trailingVk: vkCode);
                 if (outcome == BoundaryAction.SwitchedAndBufferPreserved)
@@ -232,6 +234,7 @@ public sealed class SwitcherEngine
         if (_settings.AutoSwitchEnabled
             && _settings.SwitchEnToPlOnAltGr
             && !isExcluded
+            && !skipDueToCaps
             && altGr
             && currentLang != LanguageCode.Pl
             && _settings.EnabledLanguages.Contains(LanguageCode.Pl)
@@ -252,7 +255,7 @@ public sealed class SwitcherEngine
         if (produced.Length == 1 && IsUniversalPunctuation(produced[0]))
         {
             bool handled = false;
-            if (_settings.AutoSwitchEnabled && !isExcluded && _buffer.HasActive)
+            if (_settings.AutoSwitchEnabled && !isExcluded && !skipDueToCaps && _buffer.HasActive)
             {
                 handled = TryProcessActiveWordAtBoundary(currentLang, trailingVk: vkCode) != BoundaryAction.None;
             }
@@ -266,7 +269,7 @@ public sealed class SwitcherEngine
             && currentLang != LanguageCode.Unknown)
         {
             var eval = _detector.Evaluate(currentLang, _buffer.ActiveText);
-            if (eval.IsValidAlphabet && eval.InDictionary)
+            if (eval.IsValidAlphabet && eval.InDictionary && !eval.IsFolded && eval.CoreLength >= 5 && eval.WordZipf >= 4.0f)
             {
                 _buffer.ClearAll();
                 return false;
@@ -613,7 +616,7 @@ public sealed class SwitcherEngine
         c is '!' or '?' or ':' or '(' or ')' or '"' or '—' or '–';
 
     private static bool IsLayoutAmbiguousPunctuation(char c) =>
-        c is ',' or '.' or ';' or '\'' or '[' or ']' or '`';
+        c is ',' or '.' or ';';
 
     private enum BoundaryAction
     {

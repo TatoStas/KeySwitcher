@@ -777,7 +777,7 @@
                                                Margin="0,2,0,0"/>
                                     <StackPanel Orientation="Horizontal" Margin="0,7,0,0">
                                         <TextBlock x:Name="AuthorLineText"
-                                                   Text="Автор: TaToStas · v1.0"
+                                                   Text="Автор: TaToStas · v1.0.1"
                                                    Foreground="#94A3B8"
                                                    FontSize="11.5"
                                                    VerticalAlignment="Center"/>
