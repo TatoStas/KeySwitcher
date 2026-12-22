@@ -555,6 +555,57 @@ public sealed class DetectorAndEngineTests
         Assert.False(enProse.ShouldSwitch);
     }
 
+    [Theory]
+    [InlineData("https://example.com")]
+    [InlineData("http://localhost:8080")]
+    [InlineData("www.google.com")]
+    [InlineData("user@domain.com")]
+    [InlineData(@"C:\Users\name\file.txt")]
+    [InlineData("/usr/local/bin")]
+    [InlineData("snake_case_name")]
+    [InlineData("kebab-case-name")]
+    [InlineData("camelCaseVar")]
+    [InlineData("PascalCaseType")]
+    [InlineData("--verbose")]
+    [InlineData("file.json")]
+    public void ProtectedTokens_AreNotAutoSwitched(string token)
+    {
+        Assert.True(SwitcherEngine.IsProtectedToken(token), $"Expected '{token}' to be protected");
+    }
+
+    [Theory]
+    [InlineData("hello")]
+    [InlineData("ghbdtn")]
+    [InlineData("привіт")]
+    [InlineData("hELLO")]
+    [InlineData("пРИВІТ")]
+    public void NormalAndInvertedCapsWords_AreNotProtected(string word)
+    {
+        Assert.False(SwitcherEngine.IsProtectedToken(word), $"Did not expect '{word}' to be protected");
+    }
+
+    [Theory]
+    [InlineData("пРИВІТ", "Привіт")]
+    [InlineData("hELLO", "Hello")]
+    [InlineData("пРИВЕТ", "Привет")]
+    [InlineData("dOBRY", "Dobry")]
+    public void InvertedCaps_ConvertsToTitleCase(string input, string expected)
+    {
+        Assert.True(SwitcherEngine.TryConvertInvertedCaps(input, out string actual));
+        Assert.Equal(expected, actual);
+    }
+
+    [Theory]
+    [InlineData("Hello")]
+    [InlineData("HELLO")]
+    [InlineData("hello")]
+    [InlineData("iPhone")]
+    [InlineData("a")]
+    public void NonInvertedCaps_DoesNotConvert(string input)
+    {
+        Assert.False(SwitcherEngine.TryConvertInvertedCaps(input, out _));
+    }
+
     private sealed class FakeKeyboardBackend : IKeyboardBackend
     {
         private static readonly Dictionary<char, char> EnToRu = new()

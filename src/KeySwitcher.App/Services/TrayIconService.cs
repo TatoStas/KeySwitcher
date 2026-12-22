@@ -11,6 +11,7 @@ public sealed class TrayIconService : IDisposable
 {
     private readonly NotifyIcon _notifyIcon;
     private readonly ToolStripMenuItem _toggleAutoItem;
+    private readonly ToolStripMenuItem _excludeActiveItem;
     private readonly ToolStripMenuItem _donateItem;
     private readonly ToolStripMenuItem _settingsItem;
     private readonly ToolStripMenuItem _exitItem;
@@ -22,6 +23,7 @@ public sealed class TrayIconService : IDisposable
 
     public event Action? OpenSettingsRequested;
     public event Action? ToggleAutoSwitchRequested;
+    public event Action? ExcludeActiveWindowRequested;
     public event Action<LanguageCode>? SwitchLayoutRequested;
     public event Action? ExitRequested;
 
@@ -55,6 +57,10 @@ public sealed class TrayIconService : IDisposable
 
         menu.Items.Add(new ToolStripSeparator());
 
+        _excludeActiveItem = new ToolStripMenuItem(_strings.TrayExcludeActive);
+        _excludeActiveItem.Click += (_, _) => ExcludeActiveWindowRequested?.Invoke();
+        menu.Items.Add(_excludeActiveItem);
+
         _settingsItem = new ToolStripMenuItem(_strings.TraySettings);
         _settingsItem.Font = new Font(_settingsItem.Font, FontStyle.Bold);
         _settingsItem.Click += (_, _) => OpenSettingsRequested?.Invoke();
@@ -77,10 +83,16 @@ public sealed class TrayIconService : IDisposable
     public void SetStrings(UiStrings strings)
     {
         _strings = strings;
+        _excludeActiveItem.Text = strings.TrayExcludeActive;
         _settingsItem.Text = strings.TraySettings;
         _donateItem.Text = strings.BtnDonate;
         _exitItem.Text = strings.TrayExit;
         UpdateState(_lastDisplayedLang, _lastAutoState, force: true);
+    }
+
+    public void ShowNotification(string title, string text, ToolTipIcon icon = ToolTipIcon.Info)
+    {
+        _notifyIcon.ShowBalloonTip(2500, title, text, icon);
     }
 
     public void UpdateState(LanguageCode currentLang, bool autoSwitchEnabled, bool force = false)

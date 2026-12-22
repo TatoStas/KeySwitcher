@@ -9,6 +9,7 @@ public enum SwitchKind
     ManualLayout,
     Transliterate,
     TypoFix,
+    CaseFix,
     Undo
 }
 
@@ -198,22 +199,33 @@ public sealed class SwitcherEngine
             _lastAutoSwitch = null;
             _manualCycle = null;
 
-            if (_settings.AutoSwitchEnabled && !isExcluded && !skipDueToCaps && _buffer.HasActive)
+            if (_settings.AutoSwitchEnabled && !isExcluded && _buffer.HasActive)
             {
-                var outcome = TryProcessActiveWordAtBoundary(currentLang, trailingVk: vkCode);
-                if (outcome == BoundaryAction.SwitchedAndBufferPreserved)
+                if (skipDueToCaps)
                 {
-                    if (vkCode == VkSpace)
-                        _buffer.CommitOnSpace();
-                    else
+                    if (_settings.FixMixedCaseEnabled && TryFixMixedCase(currentLang, trailingVk: vkCode))
+                    {
                         _buffer.ClearAll();
-                    return true;
+                        return true;
+                    }
                 }
-
-                if (outcome == BoundaryAction.ReplacedAndBufferCleared)
+                else
                 {
-                    _buffer.ClearAll();
-                    return true;
+                    var outcome = TryProcessActiveWordAtBoundary(currentLang, trailingVk: vkCode);
+                    if (outcome == BoundaryAction.SwitchedAndBufferPreserved)
+                    {
+                        if (vkCode == VkSpace)
+                            _buffer.CommitOnSpace();
+                        else
+                            _buffer.ClearAll();
+                        return true;
+                    }
+
+                    if (outcome == BoundaryAction.ReplacedAndBufferCleared)
+                    {
+                        _buffer.ClearAll();
+                        return true;
+                    }
                 }
             }
 
@@ -400,13 +412,21 @@ public sealed class SwitcherEngine
 
     private BoundaryAction TryProcessActiveWordAtBoundary(LanguageCode currentLang, uint trailingVk)
     {
-        // 1. Layout mismatch check
-        if (TryAutoLayoutSwitch(currentLang, trailingVk))
-            return BoundaryAction.SwitchedAndBufferPreserved;
-
         string oldText = _buffer.ActiveText;
         if (string.IsNullOrEmpty(oldText) || _settings.IgnoredWords.Contains(oldText))
             return BoundaryAction.None;
+
+        // 0. Protect URLs, emails, paths, CLI commands, and code identifiers
+        if (IsProtectedToken(oldText))
+            return BoundaryAction.None;
+
+        // 0b. Fix inverted CapsLock mixed case (e.g. "пРИВІТ" -> "Привіт", "hELLO" -> "Hello")
+        if (_settings.FixMixedCaseEnabled && TryFixMixedCase(currentLang, trailingVk))
+            return BoundaryAction.ReplacedAndBufferCleared;
+
+        // 1. Layout mismatch check
+        if (TryAutoLayoutSwitch(currentLang, trailingVk))
+            return BoundaryAction.SwitchedAndBufferPreserved;
 
         // 2. Auto-transliteration (Latin -> RU/UK, e.g. "privet" -> "привет", "pryvit" -> "привіт")
         if (_settings.AutoTransliterateEnabled
@@ -479,6 +499,134 @@ public sealed class SwitcherEngine
         }
 
         return BoundaryAction.None;
+    }
+
+    public static bool IsProtectedToken(string text)
+    {
+        if (string.IsNullOrEmpty(text))
+            return false;
+
+        // URLs / schemes / www prefixes
+        if (text.Contains("://", StringComparison.Ordinal)
+            || text.StartsWith("www.", StringComparison.OrdinalIgnoreCase)
+            || text.StartsWith("http:", StringComparison.OrdinalIgnoreCase)
+            || text.StartsWith("https:", StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        // CLI flags like --verbose or -rf
+        if (text.Length >= 2 && text[0] == '-' && (text[1] == '-' || char.IsLetter(text[1])))
+            return true;
+
+        // Windows drive paths like C:\foo or Unix paths like /usr/bin
+        if (text.Length >= 3 && char.IsAsciiLetter(text[0]) && text[1] == ':' && (text[2] == '\\' || text[2] == '/'))
+            return true;
+        if (text.Length >= 2 && text[0] == '/' && char.IsLetterOrDigit(text[1]))
+            return true;
+
+        // Emails, snake_case, paths, domains/file extensions, kebab-case
+        for (int i = 0; i < text.Length; i++)
+        {
+            char c = text[i];
+            if (c is '@' or '_' or '\\' or '/')
+                return true;
+
+            if (c == '-' && i > 0 && i < text.Length - 1
+                && char.IsLetterOrDigit(text[i - 1])
+                && char.IsLetterOrDigit(text[i + 1]))
+                return true;
+
+            if (c == '.' && i > 0 && i < text.Length - 1
+                && char.IsLetterOrDigit(text[i - 1])
+                && char.IsLetterOrDigit(text[i + 1]))
+                return true;
+        }
+
+        // camelCase / PascalCase / identifiers with digits (e.g. myVar, getUserById, v2)
+        bool hasDigit = false;
+        bool hasLower = false;
+        bool hasInternalUpper = false;
+        for (int i = 0; i < text.Length; i++)
+        {
+            char c = text[i];
+            if (char.IsDigit(c)) hasDigit = true;
+            else if (char.IsLower(c)) hasLower = true;
+            else if (char.IsUpper(c) && i > 0) hasInternalUpper = true;
+        }
+
+        // Avoid treating inverted-CapsLock ("hELLO") as camelCase: only protect when there are multiple case transitions
+        // or a lowercase letter follows an internal uppercase letter (e.g. myVar, fooBar, XMLHttp).
+        if (hasDigit && (hasLower || hasInternalUpper))
+            return true;
+
+        if (hasLower && hasInternalUpper)
+        {
+            for (int i = 1; i < text.Length - 1; i++)
+            {
+                if (char.IsUpper(text[i]) && char.IsLower(text[i + 1]))
+                    return true;
+                if (char.IsLower(text[i - 1]) && char.IsUpper(text[i]) && char.IsLower(text[i + 1]))
+                    return true;
+            }
+        }
+
+        return false;
+    }
+
+    public static bool TryConvertInvertedCaps(string text, out string converted)
+    {
+        converted = string.Empty;
+        if (string.IsNullOrEmpty(text) || text.Length < 2)
+            return false;
+
+        // First character must be lowercase letter; all remaining letters must be uppercase (at least 1).
+        if (!char.IsLetter(text[0]) || !char.IsLower(text[0]))
+            return false;
+
+        int upperCount = 0;
+        for (int i = 1; i < text.Length; i++)
+        {
+            char c = text[i];
+            if (!char.IsLetter(c))
+                return false;
+            if (!char.IsUpper(c))
+                return false;
+            upperCount++;
+        }
+
+        if (upperCount == 0)
+            return false;
+
+        converted = char.ToUpper(text[0]) + text[1..].ToLower();
+        return !string.Equals(converted, text, StringComparison.Ordinal);
+    }
+
+    private bool TryFixMixedCase(LanguageCode currentLang, uint trailingVk)
+    {
+        string oldText = _buffer.ActiveText;
+        if (!TryConvertInvertedCaps(oldText, out string fixedText))
+            return false;
+
+        int bsCount = _buffer.ActiveProducedCharCount;
+        _lastAutoSwitch = new AutoSwitchRecord(
+            DateTime.UtcNow,
+            oldText,
+            currentLang,
+            fixedText,
+            currentLang,
+            trailingVk == VkSpace ? 1 : 0);
+
+        _backend.ReplaceText(bsCount, fixedText, currentLang, trailingVk);
+
+        Switched?.Invoke(new SwitchEventInfo(
+            DateTime.UtcNow,
+            oldText,
+            currentLang,
+            fixedText,
+            currentLang,
+            SwitchKind.CaseFix,
+            "Inverted CapsLock fix"));
+
+        return true;
     }
 
     private bool TryAutoLayoutSwitch(LanguageCode currentLang, uint trailingVk)

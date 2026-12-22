@@ -19,7 +19,6 @@ public partial class App : System.Windows.Application
     private SoundService? _soundService;
     private SettingsWindow? _settingsWindow;
     private FloatingIndicatorWindow? _indicatorWindow;
-    private DispatcherTimer? _layoutPollTimer;
     private AppSettings _settings = new();
 
     protected override void OnStartup(StartupEventArgs e)
@@ -52,22 +51,32 @@ public partial class App : System.Windows.Application
         _tray = new TrayIconService(_settings.AutoSwitchEnabled, uiStrings);
         _tray.OpenSettingsRequested += OpenSettings;
         _tray.ToggleAutoSwitchRequested += ToggleAutoSwitch;
-        _tray.SwitchLayoutRequested += lang => _backend.SwitchLayout(lang);
-        _tray.ExitRequested += ExitApplication;
-
-        _indicatorWindow = new FloatingIndicatorWindow();
-
-        _backend.AttachEngine(_engine);
-
-        _layoutPollTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
-        _layoutPollTimer.Tick += (_, _) =>
+        _tray.ExcludeActiveWindowRequested += ExcludeActiveWindow;
+        _tray.SwitchLayoutRequested += lang =>
         {
-            var lang = _backend.GetCurrentLanguage();
+            _backend.SwitchLayout(lang);
             _tray.UpdateState(lang, _settings.AutoSwitchEnabled);
             if (_settingsWindow is { IsVisible: true })
                 _settingsWindow.UpdateActiveLanguage(lang);
         };
-        _layoutPollTimer.Start();
+        _tray.ExitRequested += ExitApplication;
+
+        _indicatorWindow = new FloatingIndicatorWindow();
+
+        _backend.LanguageChanged += lang =>
+        {
+            Dispatcher.BeginInvoke(() =>
+            {
+                _tray?.UpdateState(lang, _settings.AutoSwitchEnabled);
+                if (_settingsWindow is { IsVisible: true })
+                    _settingsWindow.UpdateActiveLanguage(lang);
+            });
+        };
+
+        _backend.AttachEngine(_engine);
+
+        var initialLang = _backend.GetCurrentLanguage();
+        _tray.UpdateState(initialLang, _settings.AutoSwitchEnabled, force: true);
 
         // Open settings on first run if user passed --settings, otherwise start silently in tray
         if (e.Args.Contains("--settings", StringComparer.OrdinalIgnoreCase))
@@ -117,6 +126,29 @@ public partial class App : System.Windows.Application
             _tray.UpdateState(_backend.GetCurrentLanguage(), _settings.AutoSwitchEnabled, force: true);
     }
 
+    private void ExcludeActiveWindow()
+    {
+        var procName = _backend?.LastExternalProcessName;
+        var str = UiLocalizer.Get(_settings.UiLanguage);
+        if (string.IsNullOrWhiteSpace(procName))
+        {
+            _tray?.ShowNotification("KeySwitcher", str.TrayExcludeNone, System.Windows.Forms.ToolTipIcon.Warning);
+            return;
+        }
+
+        if (_settings.ExcludedProcesses.Any(p => string.Equals(p, procName, StringComparison.OrdinalIgnoreCase)))
+        {
+            _tray?.ShowNotification("KeySwitcher", string.Format(str.TrayExcludeAlready, procName));
+            return;
+        }
+
+        _settings.ExcludedProcesses.Add(procName.ToLowerInvariant());
+        ApplySettings(_settings);
+        if (_settingsWindow is { IsVisible: true })
+            _settingsWindow.LoadFromSettings();
+        _tray?.ShowNotification("KeySwitcher", string.Format(str.TrayExcludeAdded, procName));
+    }
+
     private void ToggleAutoSwitch()
     {
         _settings.AutoSwitchEnabled = !_settings.AutoSwitchEnabled;
@@ -127,7 +159,6 @@ public partial class App : System.Windows.Application
 
     private void ExitApplication()
     {
-        _layoutPollTimer?.Stop();
         _settingsWindow?.AllowClose();
         _settingsWindow?.Close();
         _indicatorWindow?.Close();

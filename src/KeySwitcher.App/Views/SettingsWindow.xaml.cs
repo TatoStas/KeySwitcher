@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -7,6 +8,8 @@ using KeySwitcher.App.Native;
 using KeySwitcher.App.Services;
 using KeySwitcher.Core.Engine;
 using KeySwitcher.Core.Models;
+using KeySwitcher.Core.Settings;
+using Microsoft.Win32;
 
 namespace KeySwitcher.App.Views;
 
@@ -64,6 +67,7 @@ public partial class SettingsWindow : Window
             PlToEnDictCheck.IsChecked = s.SwitchPlToEnByDictionary;
             AutoTranslitCheck.IsChecked = s.AutoTransliterateEnabled;
             AutoTypoCheck.IsChecked = s.AutoCorrectTyposEnabled;
+            FixMixedCaseCheck.IsChecked = s.FixMixedCaseEnabled;
             UndoBackspaceCheck.IsChecked = s.UndoOnImmediateBackspace;
 
             DoubleShiftCheck.IsChecked = s.DoubleShiftConvertsWord;
@@ -103,6 +107,7 @@ public partial class SettingsWindow : Window
         CurrentLayoutLabelText.Text = str.CurrentLayoutLabel;
         AuthorLineText.Text = str.AuthorLine;
         DonateButton.Content = str.BtnDonate;
+        CheckUpdatesButton.Content = str.BtnCheckUpdates;
 
         var installed = _getInstalledLanguages();
         InstalledLayoutsText.Text = installed.Count > 0
@@ -127,6 +132,7 @@ public partial class SettingsWindow : Window
         PlToEnDictCheck.Content = str.CheckPlToEnDict;
         AutoTranslitCheck.Content = str.CheckAutoTranslit;
         AutoTypoCheck.Content = str.CheckAutoTypo;
+        FixMixedCaseCheck.Content = str.CheckFixMixedCase;
         UndoBackspaceCheck.Content = str.CheckUndoBackspace;
 
         ManualHotkeyLabelText.Text = str.ManualHotkeyLabel;
@@ -140,6 +146,8 @@ public partial class SettingsWindow : Window
         AddProcessButton.Content = str.BtnAdd;
         RemoveProcessButton.Content = str.BtnRemove;
         ClearIgnoredButton.Content = str.BtnClearList;
+        ExportSettingsButton.Content = str.BtnExportSettings;
+        ImportSettingsButton.Content = str.BtnImportSettings;
 
         TestHintText.Text = str.TestHint;
         GroupRecentSwitchesBox.Header = str.GroupRecentSwitches;
@@ -169,6 +177,7 @@ public partial class SettingsWindow : Window
             SwitchKind.ManualLayout => "MANUAL",
             SwitchKind.Transliterate => "TRANSLIT",
             SwitchKind.TypoFix => "TYPO",
+            SwitchKind.CaseFix => "CASE",
             SwitchKind.Undo => "UNDO",
             _ => "SWITCH"
         };
@@ -212,6 +221,7 @@ public partial class SettingsWindow : Window
             SwitchPlToEnByDictionary = PlToEnDictCheck.IsChecked == true,
             AutoTransliterateEnabled = AutoTranslitCheck.IsChecked == true,
             AutoCorrectTyposEnabled = AutoTypoCheck.IsChecked == true,
+            FixMixedCaseEnabled = FixMixedCaseCheck.IsChecked == true,
             UndoOnImmediateBackspace = UndoBackspaceCheck.IsChecked == true,
             SkipAutoSwitchOnCapsLock = current.SkipAutoSwitchOnCapsLock,
             ManualConvertVirtualKey = manualVk,
@@ -233,6 +243,92 @@ public partial class SettingsWindow : Window
     }
 
     private void Hide_Click(object sender, RoutedEventArgs e) => Hide();
+
+    private async void CheckUpdates_Click(object sender, RoutedEventArgs e)
+    {
+        var str = UiLocalizer.Get((UiLangCombo.SelectedItem as ComboBoxItem)?.Tag as string ?? _getSettings().UiLanguage);
+        CheckUpdatesButton.IsEnabled = false;
+        try
+        {
+            var res = await UpdateCheckerService.CheckForUpdatesAsync();
+            if (!res.Success)
+            {
+                System.Windows.MessageBox.Show(str.UpdateError, "KeySwitcher", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+            else if (res.IsUpdateAvailable)
+            {
+                var answer = System.Windows.MessageBox.Show(
+                    string.Format(str.UpdateAvailable, $"v{res.LatestVersion}"),
+                    "KeySwitcher",
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Information);
+                if (answer == MessageBoxResult.Yes)
+                {
+                    try { Process.Start(new ProcessStartInfo(res.ReleaseUrl) { UseShellExecute = true }); } catch { }
+                }
+            }
+            else
+            {
+                System.Windows.MessageBox.Show(
+                    string.Format(str.UpdateUpToDate, $"v{res.CurrentVersion}"),
+                    "KeySwitcher",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information);
+            }
+        }
+        finally
+        {
+            CheckUpdatesButton.IsEnabled = true;
+        }
+    }
+
+    private void ExportSettings_Click(object sender, RoutedEventArgs e)
+    {
+        var str = UiLocalizer.Get((UiLangCombo.SelectedItem as ComboBoxItem)?.Tag as string ?? _getSettings().UiLanguage);
+        var dlg = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = str.BtnExportSettings,
+            Filter = "JSON files (*.json)|*.json",
+            FileName = "keyswitcher-settings.json"
+        };
+        if (dlg.ShowDialog(this) != true) return;
+
+        SettingsStore.Save(_getSettings(), dlg.FileName);
+        StatusHintText.Text = str.ExportSuccess;
+    }
+
+    private void ImportSettings_Click(object sender, RoutedEventArgs e)
+    {
+        var str = UiLocalizer.Get((UiLangCombo.SelectedItem as ComboBoxItem)?.Tag as string ?? _getSettings().UiLanguage);
+        var dlg = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = str.BtnImportSettings,
+            Filter = "JSON files (*.json)|*.json"
+        };
+        if (dlg.ShowDialog(this) != true) return;
+
+        try
+        {
+            string json = System.IO.File.ReadAllText(dlg.FileName);
+            var loaded = System.Text.Json.JsonSerializer.Deserialize<AppSettings>(json, new System.Text.Json.JsonSerializerOptions
+            {
+                Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() }
+            });
+            if (loaded is null)
+            {
+                System.Windows.MessageBox.Show(str.ImportError, "KeySwitcher", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            _applySettings(loaded);
+            LoadFromSettings();
+            StatusHintText.Text = str.ImportSuccess;
+        }
+        catch
+        {
+            System.Windows.MessageBox.Show(str.ImportError, "KeySwitcher", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
 
     private void MinimizeWindow_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
 

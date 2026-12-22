@@ -777,7 +777,7 @@
                                                Margin="0,2,0,0"/>
                                     <StackPanel Orientation="Horizontal" Margin="0,7,0,0">
                                         <TextBlock x:Name="AuthorLineText"
-                                                   Text="Автор: TaToStas · v1.0.1"
+                                                   Text="Автор: TaToStas · v1.0.2"
                                                    Foreground="#94A3B8"
                                                    FontSize="11.5"
                                                    VerticalAlignment="Center"/>
@@ -786,6 +786,13 @@
                                                 Style="{StaticResource GlassDonateButton}"
                                                 Margin="12,0,0,0"
                                                 Click="Donate_Click"/>
+                                        <Button x:Name="CheckUpdatesButton"
+                                                Content="Обновления"
+                                                Style="{StaticResource GlassSecondaryButton}"
+                                                Padding="10,4"
+                                                FontSize="11.5"
+                                                Margin="8,0,0,0"
+                                                Click="CheckUpdates_Click"/>
                                     </StackPanel>
                                 </StackPanel>
                             </DockPanel>
@@ -829,6 +836,7 @@
                                             <CheckBox x:Name="PlToEnDictCheck" Content="Переключать PL → EN по словарю (не рекомендуется, если пишете английские слова в польском)"/>
                                             <CheckBox x:Name="AutoTranslitCheck" Content="Автотранслит латиницы в кириллицу (privet → привет, pryvit → привіт)"/>
                                             <CheckBox x:Name="AutoTypoCheck" Content="Автоисправление опечаток и ошибок (teh → the, приевт → привет)"/>
+                                            <CheckBox x:Name="FixMixedCaseCheck" Content="Исправлять инвертированный CapsLock (пРИВІТ → Привіт, hELLO → Hello)"/>
                                             <CheckBox x:Name="UndoBackspaceCheck" Content="Отменять автопереключение/исправление при быстром Backspace (и запоминать слово)"/>
                                         </StackPanel>
                                     </GroupBox>
@@ -904,12 +912,22 @@
                                           Header="Слова-исключения (не переключаются)"
                                           Margin="0">
                                     <DockPanel>
-                                        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,10,0,0">
+                                        <WrapPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,10,0,0">
                                             <Button x:Name="ClearIgnoredButton"
                                                     Content="Очистить список"
                                                     Style="{StaticResource GlassSecondaryButton}"
+                                                    Margin="0,0,8,0"
                                                     Click="ClearIgnoredWords_Click"/>
-                                        </StackPanel>
+                                            <Button x:Name="ExportSettingsButton"
+                                                    Content="Экспорт JSON"
+                                                    Style="{StaticResource GlassSecondaryButton}"
+                                                    Margin="0,0,8,0"
+                                                    Click="ExportSettings_Click"/>
+                                            <Button x:Name="ImportSettingsButton"
+                                                    Content="Импорт JSON"
+                                                    Style="{StaticResource GlassSecondaryButton}"
+                                                    Click="ImportSettings_Click"/>
+                                        </WrapPanel>
                                         <ListBox x:Name="IgnoredWordsList"/>
                                     </DockPanel>
                                 </GroupBox>

@@ -24,6 +24,12 @@ public sealed class Win32KeyboardBackend : IKeyboardBackend, IDisposable
     // Cache HKL lookups briefly to keep hook path sub-millisecond
     private readonly Dictionary<LanguageCode, nint> _hklByLanguage = new();
     private DateTime _lastLayoutRefreshUtc = DateTime.MinValue;
+    private LanguageCode _lastObservedLanguage = LanguageCode.Unknown;
+    private string? _lastExternalProcessName;
+
+    public event Action<LanguageCode>? LanguageChanged;
+
+    public string? LastExternalProcessName => _lastExternalProcessName;
 
     public Win32KeyboardBackend()
     {
@@ -316,7 +322,11 @@ public sealed class Win32KeyboardBackend : IKeyboardBackend, IDisposable
                         altGr);
 
                     if (handled)
+                    {
+                        NotifyIfLanguageChanged();
                         return 1;
+                    }
+                    NotifyIfLanguageChanged();
                 }
             }
         }
@@ -345,6 +355,36 @@ public sealed class Win32KeyboardBackend : IKeyboardBackend, IDisposable
         uint dwmsEventTime)
     {
         _engine?.OnFocusOrMouseChanged();
+        TrackExternalProcess(hwnd);
+        NotifyIfLanguageChanged();
+    }
+
+    private void TrackExternalProcess(nint hwnd)
+    {
+        if (hwnd == nint.Zero) return;
+        try
+        {
+            GetWindowThreadProcessId(hwnd, out uint pid);
+            if (pid == 0 || pid == (uint)Environment.ProcessId) return;
+
+            using var proc = Process.GetProcessById((int)pid);
+            if (!string.IsNullOrWhiteSpace(proc.ProcessName))
+                _lastExternalProcessName = proc.ProcessName;
+        }
+        catch
+        {
+            // Ignore protected/exited processes
+        }
+    }
+
+    private void NotifyIfLanguageChanged()
+    {
+        var lang = GetCurrentLanguage();
+        if (lang != _lastObservedLanguage)
+        {
+            _lastObservedLanguage = lang;
+            LanguageChanged?.Invoke(lang);
+        }
     }
 
     private static INPUT MakeVkInput(ushort vk, bool keyUp, bool extended)

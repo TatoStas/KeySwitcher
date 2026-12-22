@@ -7,7 +7,7 @@
 **Automatic Keyboard Layout Switcher for Windows 10 / 11 (x64)**  
 **EN • RU • UA • PL** — *Punto Switcher alternative with Ukrainian & Polish support, transliteration, and typo autocorrection.*
 
-[![Download Release](https://img.shields.io/badge/Download-KeySwitcher.exe%20(v1.0.1)-2563EB?style=for-the-badge)](https://github.com/TatoStas/KeySwitcher/releases/latest)
+[![Download Release](https://img.shields.io/badge/Download-KeySwitcher.exe%20(v1.0.2)-2563EB?style=for-the-badge)](https://github.com/TatoStas/KeySwitcher/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/TatoStas/KeySwitcher/total?style=for-the-badge&color=10B981&label=Downloads)](https://github.com/TatoStas/KeySwitcher/releases)
 [![Views](https://komarev.com/ghpvc/?username=TatoStas-KeySwitcher&style=for-the-badge&color=0EA5E9&label=Views)](https://github.com/TatoStas/KeySwitcher)
 [![Platform](https://img.shields.io/badge/Windows-10%20%2F%2011%20(x64)-0284C7?style=for-the-badge)](#system-requirements)
