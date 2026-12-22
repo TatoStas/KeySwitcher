@@ -380,6 +380,8 @@ public sealed class Win32KeyboardBackend : IKeyboardBackend, IDisposable
     private void NotifyIfLanguageChanged()
     {
         var lang = GetCurrentLanguage();
+        if (lang == LanguageCode.Unknown)
+            return;
         if (lang != _lastObservedLanguage)
         {
             _lastObservedLanguage = lang;

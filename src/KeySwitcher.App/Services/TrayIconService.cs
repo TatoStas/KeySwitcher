@@ -16,8 +16,8 @@ public sealed class TrayIconService : IDisposable
     private readonly ToolStripMenuItem _settingsItem;
     private readonly ToolStripMenuItem _exitItem;
     private readonly Dictionary<LanguageCode, ToolStripMenuItem> _langItems = new();
+    private readonly Dictionary<(LanguageCode Lang, bool Active), Icon> _iconCache = new();
     private UiStrings _strings;
-    private Icon? _currentIcon;
     private LanguageCode _lastDisplayedLang = LanguageCode.Unknown;
     private bool _lastAutoState = true;
 
@@ -97,6 +97,9 @@ public sealed class TrayIconService : IDisposable
 
     public void UpdateState(LanguageCode currentLang, bool autoSwitchEnabled, bool force = false)
     {
+        if (currentLang == LanguageCode.Unknown && _lastDisplayedLang != LanguageCode.Unknown)
+            currentLang = _lastDisplayedLang;
+
         if (!force && currentLang == _lastDisplayedLang && autoSwitchEnabled == _lastAutoState)
             return;
 
@@ -112,11 +115,17 @@ public sealed class TrayIconService : IDisposable
         string stateText = autoSwitchEnabled ? _strings.TrayStatusAutoOn : _strings.TrayStatusPaused;
         _notifyIcon.Text = $"KeySwitcher [{currentLang.ShortCode()}] — {stateText}";
 
-        var newIcon = CreateBadgeIcon(currentLang, autoSwitchEnabled);
-        var oldIcon = _currentIcon;
-        _currentIcon = newIcon;
-        _notifyIcon.Icon = newIcon;
-        oldIcon?.Dispose();
+        var iconKey = (currentLang, autoSwitchEnabled);
+        if (!_iconCache.TryGetValue(iconKey, out var cachedIcon))
+        {
+            cachedIcon = CreateBadgeIcon(currentLang, autoSwitchEnabled);
+            _iconCache[iconKey] = cachedIcon;
+        }
+
+        if (!ReferenceEquals(_notifyIcon.Icon, cachedIcon))
+            _notifyIcon.Icon = cachedIcon;
+        if (!_notifyIcon.Visible)
+            _notifyIcon.Visible = true;
     }
 
     private static Icon CreateBadgeIcon(LanguageCode lang, bool active)
@@ -202,6 +211,8 @@ public sealed class TrayIconService : IDisposable
     {
         _notifyIcon.Visible = false;
         _notifyIcon.Dispose();
-        _currentIcon?.Dispose();
+        foreach (var icon in _iconCache.Values)
+            icon.Dispose();
+        _iconCache.Clear();
     }
 }
