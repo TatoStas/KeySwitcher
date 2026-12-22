@@ -771,7 +771,7 @@
                                 <StackPanel>
                                     <TextBlock Text="KeySwitcher" FontSize="21" FontWeight="Bold" Foreground="White"/>
                                     <TextBlock x:Name="InstalledLayoutsText"
-                                               Text="Раскладки системы: EN, PL, RU, UK"
+                                               Text="Раскладки системы: EN, PL, RU, UA"
                                                Foreground="#94A3B8"
                                                FontSize="12"
                                                Margin="0,2,0,0"/>
@@ -815,7 +815,7 @@
                                         <WrapPanel Orientation="Horizontal">
                                             <CheckBox x:Name="LangEnCheck" Content="English (EN)" Margin="0,4,22,4"/>
                                             <CheckBox x:Name="LangRuCheck" Content="Русский (RU)" Margin="0,4,22,4"/>
-                                            <CheckBox x:Name="LangUkCheck" Content="Українська (UK)" Margin="0,4,22,4"/>
+                                            <CheckBox x:Name="LangUkCheck" Content="Українська (UA)" Margin="0,4,22,4"/>
                                             <CheckBox x:Name="LangPlCheck" Content="Polski (PL)" Margin="0,4,22,4"/>
                                         </WrapPanel>
                                     </GroupBox>
@@ -823,7 +823,7 @@
                                     <GroupBox x:Name="GroupSwitchRulesBox" Header="Правила переключения">
                                         <StackPanel>
                                             <CheckBox x:Name="AutoSwitchCheck" Content="Включить автоматическое переключение раскладки"/>
-                                            <CheckBox x:Name="AutoRuUkCheck" Content="Автоматически различать и переключать RU ↔ UK"/>
+                                            <CheckBox x:Name="AutoRuUkCheck" Content="Автоматически различать и переключать RU ↔ UA"/>
                                             <CheckBox x:Name="AltGrPlCheck" Content="Мгновенно переключать на PL при вводе через AltGr (ą, ć, ę, ł, ń, ó, ś, ź, ż)"/>
                                             <CheckBox x:Name="EnToPlDictCheck" Content="Переключать EN → PL по словарю (если забыли сменить раскладку, например czesc)"/>
                                             <CheckBox x:Name="PlToEnDictCheck" Content="Переключать PL → EN по словарю (не рекомендуется, если пишете английские слова в польском)"/>

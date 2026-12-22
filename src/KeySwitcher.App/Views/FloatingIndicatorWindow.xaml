@@ -40,7 +40,7 @@
                     Padding="7,2"
                     Margin="0,0,9,0">
                 <TextBlock x:Name="LangCodeText"
-                           Text="UK"
+                           Text="UA"
                            Foreground="White"
                            FontWeight="Bold"
                            FontSize="12"/>

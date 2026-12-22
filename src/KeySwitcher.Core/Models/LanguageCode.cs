@@ -35,7 +35,7 @@ public static class LanguageCodeExtensions
     {
         LanguageCode.En => "EN",
         LanguageCode.Ru => "RU",
-        LanguageCode.Uk => "UK",
+        LanguageCode.Uk => "UA",
         LanguageCode.Pl => "PL",
         _ => "??"
     };
