@@ -124,43 +124,55 @@ public sealed class TrayIconService : IDisposable
         using var bmp = new Bitmap(32, 32);
         using var g = Graphics.FromImage(bmp);
         g.SmoothingMode = SmoothingMode.AntiAlias;
-        g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
+        g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+        g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
 
-        Color bg = !active
-            ? Color.FromArgb(95, 102, 114)
+        var (topColor, bottomColor) = !active
+            ? (Color.FromArgb(100, 116, 139), Color.FromArgb(71, 85, 105))
             : lang switch
             {
-                LanguageCode.En => Color.FromArgb(37, 99, 235),
-                LanguageCode.Ru => Color.FromArgb(185, 28, 28),
-                LanguageCode.Uk => Color.FromArgb(2, 132, 199),
-                LanguageCode.Pl => Color.FromArgb(220, 38, 38),
-                _ => Color.FromArgb(71, 85, 105)
+                LanguageCode.En => (Color.FromArgb(59, 130, 246), Color.FromArgb(29, 78, 216)),
+                LanguageCode.Ru => (Color.FromArgb(220, 38, 38), Color.FromArgb(153, 27, 27)),
+                LanguageCode.Uk => (Color.FromArgb(14, 165, 233), Color.FromArgb(3, 105, 161)),
+                LanguageCode.Pl => (Color.FromArgb(239, 68, 68), Color.FromArgb(185, 28, 28)),
+                _ => (Color.FromArgb(71, 85, 105), Color.FromArgb(51, 65, 85))
             };
 
-        using (var path = CreateRoundedRect(new Rectangle(1, 1, 30, 30), 7))
-        using (var brush = new SolidBrush(bg))
+        var rect = new Rectangle(1, 1, 30, 30);
+        using (var path = CreateRoundedRect(rect, 7))
         {
-            g.FillPath(brush, path);
-        }
+            using var bgBrush = new LinearGradientBrush(rect, topColor, bottomColor, LinearGradientMode.Vertical);
+            g.FillPath(bgBrush, path);
 
-        // Accent bottom bar for UK (yellow) and PL (white)
-        if (active && lang is LanguageCode.Uk or LanguageCode.Pl)
-        {
-            Color accent = lang == LanguageCode.Uk
-                ? Color.FromArgb(250, 204, 21)
-                : Color.White;
-            using var accentBrush = new SolidBrush(accent);
-            g.FillRectangle(accentBrush, 4, 25, 24, 4);
+            // Accent bottom flag bar for UA (yellow) and PL (white)
+            if (active && lang is LanguageCode.Uk or LanguageCode.Pl)
+            {
+                g.SetClip(path);
+                Color accent = lang == LanguageCode.Uk
+                    ? Color.FromArgb(250, 204, 21)
+                    : Color.White;
+                using var accentBrush = new SolidBrush(accent);
+                g.FillRectangle(accentBrush, 0, 25, 32, 7);
+                g.ResetClip();
+            }
+
+            // Subtle glass rim border
+            using var borderPen = new Pen(Color.FromArgb(110, 255, 255, 255), 1.2f);
+            g.DrawPath(borderPen, path);
         }
 
         string label = lang == LanguageCode.Unknown ? "--" : lang.ShortCode();
-        using var font = new Font("Segoe UI", 11.5f, FontStyle.Bold, GraphicsUnit.Point);
+        using var font = new Font("Segoe UI", 11.2f, FontStyle.Bold, GraphicsUnit.Point);
         var sf = new StringFormat
         {
             Alignment = StringAlignment.Center,
             LineAlignment = StringAlignment.Center
         };
-        g.DrawString(label, font, Brushes.White, new RectangleF(0, -1, 32, 31), sf);
+        float textY = active && lang is LanguageCode.Uk or LanguageCode.Pl ? -2f : -0.5f;
+        var textRect = new RectangleF(0, textY, 32, 30);
+        using var shadowBrush = new SolidBrush(Color.FromArgb(95, 0, 0, 0));
+        g.DrawString(label, font, shadowBrush, new RectangleF(0, textY + 1f, 32, 30), sf);
+        g.DrawString(label, font, Brushes.White, textRect, sf);
 
         nint hIcon = bmp.GetHicon();
         try

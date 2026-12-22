@@ -73,6 +73,7 @@ public partial class SettingsWindow : Window
             DoubleShiftCheck.IsChecked = s.DoubleShiftConvertsWord;
             PlaySoundCheck.IsChecked = s.PlaySoundOnSwitch;
             FloatingIndicatorCheck.IsChecked = s.ShowFloatingIndicator;
+            HideSystemLangBarCheck.IsChecked = s.HideSystemLanguageBar;
             StartupCheck.IsChecked = s.RunAtStartup;
 
             foreach (ComboBoxItem item in ManualKeyCombo.Items)
@@ -139,6 +140,8 @@ public partial class SettingsWindow : Window
         DoubleShiftCheck.Content = str.CheckDoubleShift;
         PlaySoundCheck.Content = str.CheckPlaySound;
         FloatingIndicatorCheck.Content = str.CheckFloatingIndicator;
+        HideSystemLangBarCheck.Content = str.CheckHideSystemLangBar;
+        OpenLangBarSettingsButton.Content = str.BtnOpenLangBarSettings;
         StartupCheck.Content = str.CheckStartup;
 
         GroupExcludedProcBox.Header = str.GroupExcludedProcesses;
@@ -228,6 +231,7 @@ public partial class SettingsWindow : Window
             DoubleShiftConvertsWord = DoubleShiftCheck.IsChecked == true,
             PlaySoundOnSwitch = PlaySoundCheck.IsChecked == true,
             ShowFloatingIndicator = FloatingIndicatorCheck.IsChecked == true,
+            HideSystemLanguageBar = HideSystemLangBarCheck.IsChecked == true,
             RunAtStartup = StartupCheck.IsChecked == true,
             UiLanguage = uiLang,
             MinWordLengthForAutoSwitch = current.MinWordLengthForAutoSwitch,
@@ -243,6 +247,9 @@ public partial class SettingsWindow : Window
     }
 
     private void Hide_Click(object sender, RoutedEventArgs e) => Hide();
+
+    private void OpenLangBarSettings_Click(object sender, RoutedEventArgs e)
+        => SystemLangBarService.OpenLanguageBarSettings();
 
     private async void CheckUpdates_Click(object sender, RoutedEventArgs e)
     {

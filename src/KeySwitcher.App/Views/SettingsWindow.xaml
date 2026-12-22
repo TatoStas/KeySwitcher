@@ -858,6 +858,15 @@
                                             <CheckBox x:Name="DoubleShiftCheck" Content="Двойное нажатие Shift также конвертирует последнее слово"/>
                                             <CheckBox x:Name="PlaySoundCheck" Content="Воспроизводить мягкий звук при переключении или исправлении"/>
                                             <CheckBox x:Name="FloatingIndicatorCheck" Content="Показывать всплывающий индикатор при переключении"/>
+                                            <WrapPanel Orientation="Horizontal" Margin="0,2,0,2">
+                                                <CheckBox x:Name="HideSystemLangBarCheck" Content="Скрыть стандартную языковую панель Windows (заменить иконкой в трее)" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                                <Button x:Name="OpenLangBarSettingsButton"
+                                                        Content="Параметры Windows"
+                                                        Style="{StaticResource GlassSecondaryButton}"
+                                                        Padding="9,3"
+                                                        FontSize="11"
+                                                        Click="OpenLangBarSettings_Click"/>
+                                            </WrapPanel>
                                             <CheckBox x:Name="StartupCheck" Content="Запускать вместе с Windows"/>
                                         </StackPanel>
                                     </GroupBox>

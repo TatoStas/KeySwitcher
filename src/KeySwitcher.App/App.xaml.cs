@@ -37,6 +37,8 @@ public partial class App : System.Windows.Application
 
         _settings = SettingsStore.Load();
         StartupService.SetRunAtStartup(_settings.RunAtStartup);
+        if (_settings.HideSystemLanguageBar)
+            SystemLangBarService.SetHidden(true);
         var uiStrings = UiLocalizer.Get(_settings.UiLanguage);
         var models = LanguageDataLoader.LoadEmbeddedModels();
         var detector = new LanguageDetector(models);
@@ -120,6 +122,7 @@ public partial class App : System.Windows.Application
 
         SettingsStore.Save(updated);
         StartupService.SetRunAtStartup(updated.RunAtStartup);
+        SystemLangBarService.SetHidden(updated.HideSystemLanguageBar);
         _tray?.SetStrings(UiLocalizer.Get(updated.UiLanguage));
 
         if (_backend is not null && _tray is not null)

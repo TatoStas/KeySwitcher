@@ -14,6 +14,7 @@ public sealed class AppSettings
     public bool AutoTransliterateEnabled { get; set; } = true;
     public bool PlaySoundOnSwitch { get; set; } = true;
     public bool ShowFloatingIndicator { get; set; } = true;
+    public bool HideSystemLanguageBar { get; set; } = false;
     public bool RunAtStartup { get; set; } = true;
     public string UiLanguage { get; set; } = "auto";
     public int MinWordLengthForAutoSwitch { get; set; } = 2;
